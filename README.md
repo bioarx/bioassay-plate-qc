@@ -69,5 +69,4 @@ Files are parsed locally in the browser and are not uploaded. Users remain respo
 
 ## License
 
-Public license selection is pending owner approval before the first GitHub publication.
-
+Released under the [MIT License](LICENSE).

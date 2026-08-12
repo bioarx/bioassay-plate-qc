@@ -6,5 +6,4 @@ authors:
   - family-names: "BioArx"
 version: 0.1.0
 date-released: 2026-08-12
-license: "LicenseRef-Pending-Owner-Decision"
-
+license: MIT
