@@ -13,6 +13,10 @@ Drop a local CSV and calculate:
 
 All input data stays in the browser. The app has no backend, analytics, or network dependency.
 
+## Live demo
+
+[Open Bioassay Plate QC](https://bioarx.github.io/bioassay-plate-qc/)
+
 ## Quick start
 
 ```bash
