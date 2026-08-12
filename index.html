@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Local, zero-dependency plate QC for bioassay CSV files: Z-prime, control CV, normalization, hit table, and plate map.">
+  <title>Bioassay Plate QC</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f8f7;
+      --panel: #ffffff;
+      --text: #14201d;
+      --muted: #5f716c;
+      --line: #d5e2de;
+      --accent: #087f6a;
+      --accent-soft: #dff5ef;
+      --danger: #b42318;
+      --shadow: 0 16px 50px rgba(20, 56, 47, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1513;
+        --panel: #15201d;
+        --text: #edf6f3;
+        --muted: #9eb2ac;
+        --line: #2b3c37;
+        --accent: #58d8b9;
+        --accent-soft: #173e34;
+        --danger: #ff8b82;
+        --shadow: none;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 15% -10%, var(--accent-soft), transparent 38%), var(--bg);
+      color: var(--text);
+      font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input { font: inherit; }
+    .shell { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 42px 0 64px; }
+    header { display: flex; justify-content: space-between; gap: 24px; align-items: end; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: clamp(28px, 5vw, 48px); letter-spacing: -0.045em; }
+    h2 { margin: 0 0 14px; font-size: 18px; }
+    p { margin: 6px 0; }
+    .eyebrow { color: var(--accent); font-weight: 750; letter-spacing: .08em; text-transform: uppercase; font-size: 12px; }
+    .muted { color: var(--muted); }
+    .privacy { border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; white-space: nowrap; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 18px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--shadow); }
+    .drop {
+      display: grid; place-items: center; min-height: 180px; padding: 24px; text-align: center;
+      border: 2px dashed var(--line); border-radius: 14px; transition: .18s ease;
+    }
+    .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+    .actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 14px; }
+    .button {
+      border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; cursor: pointer;
+      background: transparent; color: var(--text); font-weight: 700;
+    }
+    .button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .button:disabled { opacity: .45; cursor: not-allowed; }
+    input[type="number"] { width: 110px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; background: var(--bg); color: var(--text); }
+    .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+    .error { color: var(--danger); min-height: 23px; margin-top: 10px; font-weight: 650; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .metric { border: 1px solid var(--line); border-radius: 12px; padding: 13px; min-width: 0; }
+    .metric strong { display: block; font-size: 22px; letter-spacing: -.03em; overflow-wrap: anywhere; }
+    .metric span { color: var(--muted); font-size: 12px; }
+    .section { margin-top: 18px; }
+    .plate-wrap { overflow: auto; }
+    .plate { display: grid; gap: 4px; min-width: max-content; }
+    .well { width: 54px; min-height: 48px; border: 1px solid var(--line); border-radius: 8px; padding: 5px; color: #10201c; text-align: center; font-size: 11px; }
+    .well b { display: block; font-size: 10px; }
+    .well.empty { background: transparent !important; color: var(--muted); }
+    .table-wrap { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+    th { position: sticky; top: 0; background: var(--panel); color: var(--muted); }
+    .hit { color: var(--accent); font-weight: 800; }
+    details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+    code { color: var(--accent); }
+    footer { margin-top: 22px; color: var(--muted); font-size: 12px; }
+
+    @media (max-width: 820px) {
+      header { align-items: start; flex-direction: column; }
+      .grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 440px) {
+      .shell { width: min(100% - 20px, 1180px); padding-top: 24px; }
+      .panel { padding: 15px; border-radius: 14px; }
+      .metrics { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <div class="eyebrow">BioArx Open Bio Tool</div>
+        <h1>Bioassay Plate QC</h1>
+        <p class="muted">Drop a local CSV. Get control statistics, Z′, normalized responses, hit calls, and a plate map.</p>
+      </div>
+      <div class="privacy">🔒 Files never leave this browser</div>
+    </header>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>1. Load plate data</h2>
+        <div id="drop" class="drop">
+          <div>
+            <p><strong>CSV columns: <code>well, role, value</code></strong></p>
+            <p class="muted">Roles: positive, negative, sample</p>
+            <div class="actions">
+              <label class="button primary" for="file">Choose CSV</label>
+              <input id="file" type="file" accept=".csv,text/csv" hidden>
+              <button id="sample" class="button" type="button">Use sample data</button>
+            </div>
+          </div>
+        </div>
+        <div class="setting">
+          <label for="threshold"><strong>Hit threshold</strong><br><span class="muted">Normalized positive-control effect (%)</span></label>
+          <input id="threshold" type="number" value="50" step="1">
+        </div>
+        <div id="filename" class="muted section">No file loaded.</div>
+        <div id="error" class="error" role="alert"></div>
+
+        <details>
+          <summary><strong>Method and limits</strong></summary>
+          <p>Z′ uses positive/negative control sample standard deviations and absolute mean separation. Normalization maps the negative-control mean to 0% and positive-control mean to 100%.</p>
+          <p class="muted">This app summarizes supplied measurements. It does not validate an assay, choose an acceptance criterion, or replace protocol-specific review.</p>
+        </details>
+      </section>
+
+      <section class="panel">
+        <h2>2. QC summary</h2>
+        <div id="metrics" class="metrics" aria-live="polite">
+          <div class="metric"><strong>—</strong><span>Z′</span></div>
+          <div class="metric"><strong>—</strong><span>Positive CV</span></div>
+          <div class="metric"><strong>—</strong><span>Negative CV</span></div>
+          <div class="metric"><strong>—</strong><span>S/B</span></div>
+          <div class="metric"><strong>—</strong><span>Control separation</span></div>
+          <div class="metric"><strong>—</strong><span>Hits</span></div>
+        </div>
+        <div class="actions">
+          <button id="download" class="button primary" type="button" disabled>Download analyzed CSV</button>
+        </div>
+
+        <div class="section">
+          <h2>Plate map</h2>
+          <div id="plate" class="plate-wrap muted">Load data to render the plate.</div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel section">
+      <h2>3. Analyzed wells</h2>
+      <div id="table" class="table-wrap muted">No results yet.</div>
+    </section>
+
+    <footer>
+      Calculation aid for research use. Synthetic sample data only. Version 0.1.0.
+    </footer>
+  </main>
+
+  <script type="module">
+    import { analyzePlate, parsePlateCsv, resultsToCsv } from './src/qc.js';
+
+    const sampleCsv = `well,role,value
+A01,positive,103
+A02,positive,100
+A03,positive,101
+A04,positive,102
+B01,negative,10
+B02,negative,12
+B03,negative,11
+B04,negative,9
+C01,sample,18
+C02,sample,72
+C03,sample,48
+C04,sample,91
+D01,sample,11
+D02,sample,64
+D03,sample,35
+D04,sample,84`;
+
+    const fileInput = document.querySelector('#file');
+    const drop = document.querySelector('#drop');
+    const error = document.querySelector('#error');
+    const filename = document.querySelector('#filename');
+    const thresholdInput = document.querySelector('#threshold');
+    const downloadButton = document.querySelector('#download');
+    let currentRows = null;
+    let currentAnalysis = null;
+
+    document.querySelector('#sample').addEventListener('click', () => loadText(sampleCsv, 'Synthetic sample'));
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files?.[0];
+      if (file) loadText(await file.text(), file.name);
+    });
+    thresholdInput.addEventListener('input', () => currentRows && runAnalysis());
+    downloadButton.addEventListener('click', downloadResults);
+
+    for (const eventName of ['dragenter', 'dragover']) {
+      drop.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        drop.classList.add('drag');
+      });
+    }
+    for (const eventName of ['dragleave', 'drop']) {
+      drop.addEventListener(eventName, (event) => {
+        event.preventDefault();
+        drop.classList.remove('drag');
+      });
+    }
+    drop.addEventListener('drop', async (event) => {
+      const file = event.dataTransfer?.files?.[0];
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith('.csv')) {
+        showError('Please choose a CSV file.');
+        return;
+      }
+      loadText(await file.text(), file.name);
+    });
+
+    function loadText(text, label) {
+      try {
+        currentRows = parsePlateCsv(text);
+        filename.textContent = `${label} · ${currentRows.length} wells`;
+        runAnalysis();
+      } catch (caught) {
+        currentRows = null;
+        currentAnalysis = null;
+        downloadButton.disabled = true;
+        showError(caught.message);
+      }
+    }
+
+    function runAnalysis() {
+      try {
+        currentAnalysis = analyzePlate(currentRows, { hitThreshold: thresholdInput.value });
+        showError('');
+        renderMetrics(currentAnalysis);
+        renderPlate(currentAnalysis.rows);
+        renderTable(currentAnalysis.rows);
+        downloadButton.disabled = false;
+      } catch (caught) {
+        currentAnalysis = null;
+        downloadButton.disabled = true;
+        showError(caught.message);
+      }
+    }
+
+    function renderMetrics(analysis) {
+      const values = [
+        [format(analysis.metrics.zPrime, 3), 'Z′'],
+        [formatPercent(analysis.controls.positive.cvPercent), 'Positive CV'],
+        [formatPercent(analysis.controls.negative.cvPercent), 'Negative CV'],
+        [format(analysis.metrics.signalToBackground, 2), 'S/B'],
+        [format(analysis.metrics.controlSeparation, 2), 'Control separation'],
+        [String(analysis.metrics.hitCount), `Hits ≥ ${analysis.metrics.hitThreshold}%`],
+      ];
+      document.querySelector('#metrics').innerHTML = values
+        .map(([value, label]) => `<div class="metric"><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`)
+        .join('');
+    }
+
+    function renderPlate(rows) {
+      const positions = rows.map((row) => parseWell(row.well)).filter(Boolean);
+      const maxRow = Math.max(...positions.map((position) => position.rowIndex));
+      const maxColumn = Math.max(...positions.map((position) => position.column));
+      const byWell = new Map(rows.map((row) => [row.well, row]));
+      const cells = [];
+
+      for (let rowIndex = 0; rowIndex <= maxRow; rowIndex += 1) {
+        for (let column = 1; column <= maxColumn; column += 1) {
+          const well = `${rowLetters(rowIndex)}${String(column).padStart(2, '0')}`;
+          const row = byWell.get(well);
+          if (!row) {
+            cells.push(`<div class="well empty"><b>${well}</b>—</div>`);
+            continue;
+          }
+          const normalized = row.normalizedPercent;
+          const hue = Math.max(0, Math.min(120, normalized * 1.2));
+          cells.push(`<div class="well" style="background:hsl(${hue} 70% 76%)" title="${escapeHtml(row.role)} · raw ${row.value}"><b>${well}</b>${format(normalized, 1)}%</div>`);
+        }
+      }
+
+      document.querySelector('#plate').innerHTML = `<div class="plate" style="grid-template-columns:repeat(${maxColumn},54px)">${cells.join('')}</div>`;
+    }
+
+    function renderTable(rows) {
+      document.querySelector('#table').innerHTML = `
+        <table>
+          <thead><tr><th>Well</th><th>Role</th><th>Raw value</th><th>Normalized</th><th>Hit</th></tr></thead>
+          <tbody>${rows.map((row) => `
+            <tr>
+              <td>${escapeHtml(row.well)}</td>
+              <td>${escapeHtml(row.role)}</td>
+              <td>${format(row.value, 4)}</td>
+              <td>${format(row.normalizedPercent, 2)}%</td>
+              <td class="${row.hit ? 'hit' : ''}">${row.hit ? 'YES' : '—'}</td>
+            </tr>`).join('')}</tbody>
+        </table>`;
+    }
+
+    function downloadResults() {
+      if (!currentAnalysis) return;
+      const blob = new Blob([resultsToCsv(currentAnalysis)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = 'bioassay-plate-qc-results.csv';
+      anchor.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function parseWell(well) {
+      const match = well.match(/^([A-Z]+)(\d+)$/);
+      if (!match) return null;
+      let rowIndex = 0;
+      for (const character of match[1]) rowIndex = rowIndex * 26 + character.charCodeAt(0) - 64;
+      return { rowIndex: rowIndex - 1, column: Number(match[2]) };
+    }
+
+    function rowLetters(index) {
+      let value = index + 1;
+      let result = '';
+      while (value > 0) {
+        value -= 1;
+        result = String.fromCharCode(65 + (value % 26)) + result;
+        value = Math.floor(value / 26);
+      }
+      return result;
+    }
+
+    function format(value, digits) {
+      return value == null || !Number.isFinite(value) ? 'N/A' : Number(value).toFixed(digits);
+    }
+    function formatPercent(value) { return value == null ? 'N/A' : `${format(value, 2)}%`; }
+    function showError(message) { error.textContent = message; }
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>'"]/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;',
+      })[character]);
+    }
+  </script>
+</body>
+</html>
+
